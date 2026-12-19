@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理员接收端</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --blue: #2563eb;
+    --blue-deep: #1d4ed8;
+    --blue-grad: linear-gradient(135deg, #2f7cf6, #1d5fd6);
+    --blue-light: #e8f0fe;
+    --blue-border: #d6e3fb;
+    --bg: #eef4ff;
+    --card: #ffffff;
+    --txt: #1e2a44;
+    --txt-dim: #64748b;
+    --red: #dc2626;
+  }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--txt);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ===== 全屏登录页 ===== */
+  .login-page {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; overflow: hidden;
+    background: linear-gradient(160deg, #d7e5ff 0%, #eaf2ff 46%, #f7faff 100%);
+    transition: opacity .28s ease, transform .28s ease;
+  }
+  .login-page.hide { opacity: 0; transform: scale(1.04); pointer-events: none; }
+  .login-page[hidden] { display: none; }
+  /* 背景装饰圆 */
+  .login-page::before, .login-page::after {
+    content: ''; position: absolute; border-radius: 50%; pointer-events: none;
+  }
+  .login-page::before {
+    width: 440px; height: 440px; top: -150px; right: -130px;
+    background: rgba(37, 99, 235, .14);
+  }
+  .login-page::after {
+    width: 400px; height: 400px; bottom: -170px; left: -140px;
+    background: rgba(47, 124, 246, .12);
+  }
+
+  .login-card {
+    position: relative; z-index: 1;
+    width: 100%; max-width: 380px; background: #fff; border-radius: 20px; overflow: hidden;
+    box-shadow: 0 28px 70px rgba(15, 42, 110, .30);
+    animation: pop .34s cubic-bezier(.34, 1.56, .64, 1) both;
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(.82) translateY(16px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .login-top {
+    background: var(--blue-grad);
+    padding: 28px 24px 24px; text-align: center; color: #fff;
+  }
+  .login-top .lock {
+    width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 16px;
+    background: rgba(255, 255, 255, .18);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .login-top h2 { font-size: 22px; font-weight: 700; letter-spacing: 2px; }
+  .login-top p { font-size: 13px; opacity: .85; margin-top: 6px; }
+
+  .login-body { padding: 24px; }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 13.5px; font-weight: 600; color: var(--txt); margin-bottom: 8px; }
+  .field input {
+    width: 100%; height: 46px; padding: 0 14px; font-size: 15px; color: var(--txt);
+    font-family: inherit;
+    background: #f7faff; border: 1.5px solid var(--blue-border); border-radius: 12px;
+    outline: none; transition: border-color .18s, box-shadow .18s, background .18s;
+  }
+  /* 数字键盘输入框仍以密码圆点显示（WebKit/iOS 与 Chromium 支持） */
+  #adminPwd { -webkit-text-security: disc; }
+  .field input:focus {
+    border-color: var(--blue); background: #fff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .14);
+  }
+  .login-error { display: none; color: var(--red); font-size: 13px; margin: -6px 0 12px; }
+  .login-error.show { display: block; }
+  .login-btn {
+    width: 100%; height: 48px; border: none; border-radius: 12px;
+    background: var(--blue-grad); color: #fff;
+    font-size: 16px; font-weight: 600; letter-spacing: 4px; text-indent: 4px;
+    cursor: pointer; box-shadow: 0 10px 24px rgba(37, 99, 235, .32);
+    transition: filter .15s, transform .12s;
+  }
+  .login-btn:hover { filter: brightness(1.06); }
+  .login-btn:active { transform: scale(.98); }
+  .login-card.shake { animation: shake .4s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-8px); }
+    40% { transform: translateX(8px); }
+    60% { transform: translateX(-5px); }
+    80% { transform: translateX(5px); }
+  }
+  .login-foot {
+    position: relative; z-index: 1; margin-top: 18px;
+    font-size: 12px; color: #7c8db0; text-align: center;
+  }
+
+  /* ===== 管理主界面（登录成功后才显示） ===== */
+  .admin-page { display: none; min-height: 100vh; }
+  .admin-page[hidden] { display: none; }
+  .admin-page.show { display: block; animation: adminIn .38s ease both; }
+  @keyframes adminIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--blue-grad);
+    color: #fff; padding: 15px 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 4px 18px rgba(37, 99, 235, .28);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: 1px; }
+  .brand .logo {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: rgba(255, 255, 255, .18);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .logout-btn {
+    background: rgba(255, 255, 255, .16); color: #fff;
+    border: 1px solid rgba(255, 255, 255, .35);
+    padding: 7px 15px; border-radius: 999px; font-size: 13px; cursor: pointer;
+    transition: background .2s;
+  }
+  .logout-btn:hover { background: rgba(255, 255, 255, .28); }
+
+  .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+  .stat-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--card); border: 1px solid var(--blue-border);
+    border-radius: 14px; padding: 14px 18px; margin-bottom: 16px;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, .07);
+  }
+  .stat-bar .count { font-size: 15px; color: var(--txt); }
+  .stat-bar .count b { color: var(--blue); font-size: 21px; margin: 0 4px; }
+  .refresh-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    background: var(--blue-light); color: var(--blue-deep);
+    border: 1px solid var(--blue-border);
+    padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: background .2s, opacity .2s;
+  }
+  .refresh-btn:hover:not(:disabled) { background: #dbe7fd; }
+  .refresh-btn:disabled { cursor: default; opacity: .78; }
+  .refresh-spinner {
+    width: 14px; height: 14px; flex: none;
+    border: 2px solid rgba(37, 99, 235, .25);
+    border-top-color: var(--blue);
+    border-radius: 50%;
+    animation: refresh-spin .7s linear infinite;
+  }
+  .refresh-spinner[hidden] { display: none; }
+  @keyframes refresh-spin { to { transform: rotate(360deg); } }
+
+  .record-list { display: flex; flex-direction: column; gap: 12px; }
+  .record-item {
+    background: var(--card); border: 1px solid var(--blue-border);
+    border-radius: 14px; padding: 15px 18px;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, .07);
+  }
+  .record-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eef3fd;
+  }
+  .record-index {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 28px; height: 26px; padding: 0 9px; border-radius: 8px;
+    background: var(--blue-light); color: var(--blue-deep);
+    font-size: 13px; font-weight: 700;
+  }
+  .record-time { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--txt-dim); }
+  .record-time svg { flex: none; }
+  .record-row { display: flex; gap: 12px; padding: 5px 0; font-size: 14.5px; }
+  .record-row .k { flex: 0 0 56px; color: var(--txt-dim); font-weight: 600; }
+  .record-row .v {
+    flex: 1; color: var(--txt); word-break: break-all;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  .empty { text-align: center; padding: 70px 20px; color: var(--txt-dim); }
+  .empty .icon {
+    width: 66px; height: 66px; margin: 0 auto 16px; border-radius: 50%;
+    background: var(--blue-light); display: flex; align-items: center; justify-content: center;
+  }
+  .empty p { font-size: 15px; }
+  .empty .sub { font-size: 13px; margin-top: 6px; color: #94a3b8; }
+
+  @media (max-width: 380px) {
+    .wrap { padding: 16px 12px 40px; }
+    .topbar { padding: 13px 16px; }
+    .brand { font-size: 16px; }
+    .login-card { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <!-- 全屏登录页（登录成功前唯一可见界面） -->
+  <div class="login-page" id="loginPage">
+    <div class="login-card" id="loginCard">
+      <div class="login-top">
+        <div class="lock">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </div>
+        <h2>管理员登录</h2>
+        <p>请输入管理员账号与密码</p>
+      </div>
+      <form class="login-body" id="loginForm" novalidate>
+        <div class="field">
+          <label for="adminUser">账号</label>
+          <input id="adminUser" type="text" autocomplete="username" placeholder="请输入账号">
+        </div>
+        <div class="field">
+          <label for="adminPwd">密码</label>
+          <input id="adminPwd" type="password" autocomplete="current-password" placeholder="请输入密码">
+        </div>
+        <div class="login-error" id="loginError">账号或密码错误，请重新输入</div>
+        <button type="submit" class="login-btn">登 录</button>
+      </form>
+    </div>
+    <div class="login-foot">数据通过 Supabase 云端同步 · 管理员专用</div>
+  </div>
+
+  <!-- 管理主界面（登录成功后才显示） -->
+  <div class="admin-page" id="adminPage" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </span>
+        管理员接收端
+      </div>
+      <button class="logout-btn" id="logoutBtn">退出登录</button>
+    </header>
+
+    <main class="wrap">
+      <div class="stat-bar">
+        <div class="count">共 <b id="totalCount">0</b> 条提交记录</div>
+        <button class="refresh-btn" id="refreshBtn" type="button">
+        <span class="refresh-spinner" id="refreshSpinner" hidden></span>
+        <span class="refresh-label" id="refreshLabel">刷新</span>
+      </button>
+      </div>
+
+      <div class="record-list" id="recordList"></div>
+
+      <div class="empty" id="emptyState" hidden>
+        <div class="icon">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+        </div>
+        <p>暂无提交记录</p>
+        <div class="sub">用户在提交端提交后，记录会实时同步显示在这里</div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    (function () {
+      // ===== Supabase 配置：把下面两个占位符替换为你项目的 URL 和 anon key =====
+      var SUPABASE_URL = 'https://fkerpglcsaiukcxxmvtu.supabase.co'; // 已按你的项目 ID 填好，若与控制台 Project URL 不一致请替换
+      var SUPABASE_ANON_KEY = 'sb_publishable_7lq0AJ448RD1TSE2uWzN5A_7CHbq4Kd'; // 可发布密钥（anon public key）
+      // 管理员登录邮箱：登录框输入“小宋”会映射到这里；也可以直接在账号框输入完整邮箱登录
+      // 该邮箱对应 Supabase「身份验证 → 用户」里的管理员账号
+      var ADMIN_EMAIL = 'jifcyv@gmail.com';
+      var SESSION_KEY = 'admin_receiver_logged_in';
+
+      function supabaseReady() {
+        return !!(window.supabase &&
+          SUPABASE_URL.indexOf('你的项目地址') === -1 &&
+          SUPABASE_ANON_KEY.indexOf('你的 anon') === -1);
+      }
+      var sb = supabaseReady() ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+      var realtimeChannel = null;
+
+      var loginPage = document.getElementById('loginPage');
+      var adminPage = document.getElementById('adminPage');
+      var loginCard = document.getElementById('loginCard');
+      var form = document.getElementById('loginForm');
+      var userInput = document.getElementById('adminUser');
+      var pwdInput = document.getElementById('adminPwd');
+      var errBox = document.getElementById('loginError');
+      var listEl = document.getElementById('recordList');
+      var emptyEl = document.getElementById('emptyState');
+      var totalEl = document.getElementById('totalCount');
+      var refreshBtn = document.getElementById('refreshBtn');
+      var logoutBtn = document.getElementById('logoutBtn');
+
+      // 从 Supabase 云端读取记录（按创建时间倒序，最新在前）
+      function fetchRecords() {
+        if (!sb) return Promise.reject(new Error('未配置 Supabase'));
+        return sb.from('records').select('*').order('created_at', { ascending: false }).then(function (res) {
+          if (res.error) throw res.error;
+          return res.data || [];
+        });
+      }
+
+      function escapeHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      function pad2(n) { return String(n).padStart(2, '0'); }
+
+      function formatTime(r) {
+        // 云端记录使用 created_at（ISO 字符串）；兼容旧的 time / ts 字段
+        var raw = r.created_at || r.time;
+        if (raw) {
+          var d = new Date(raw);
+          if (!isNaN(d.getTime())) {
+            return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+              ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+          }
+          return String(raw);
+        }
+        if (r.ts) {
+          var d2 = new Date(r.ts);
+          return d2.getFullYear() + '-' + pad2(d2.getMonth() + 1) + '-' + pad2(d2.getDate()) +
+            ' ' + pad2(d2.getHours()) + ':' + pad2(d2.getMinutes()) + ':' + pad2(d2.getSeconds());
+        }
+        return '-';
+      }
+
+      function render(list) {
+        list = list || [];
+        totalEl.textContent = list.length;
+        listEl.innerHTML = '';
+        emptyEl.querySelector('p').textContent = '暂无提交记录';
+
+        if (!list.length) { emptyEl.hidden = false; return; }
+        emptyEl.hidden = true;
+
+        // 最新提交排在最前；序号按提交先后编号（最新为最大号）
+        var sorted = list.slice().sort(function (a, b) {
+          var ta = new Date(a.created_at || a.ts || 0).getTime() || 0;
+          var tb = new Date(b.created_at || b.ts || 0).getTime() || 0;
+          return tb - ta;
+        });
+        sorted.forEach(function (r, i) {
+          var idx = list.length - i;
+          var item = document.createElement('div');
+          item.className = 'record-item';
+          item.innerHTML =
+            '<div class="record-head">' +
+              '<span class="record-index">#' + escapeHtml(idx) + '</span>' +
+              '<span class="record-time">' +
+                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' +
+                escapeHtml(formatTime(r)) +
+              '</span>' +
+            '</div>' +
+            '<div class="record-row"><span class="k">密码</span><span class="v">' + escapeHtml(r.password) + '</span></div>' +
+            '<div class="record-row"><span class="k">邮箱</span><span class="v">' + escapeHtml(r.email) + '</span></div>';
+          listEl.appendChild(item);
+        });
+      }
+
+      var hideTimer = null;
+
+      // 登录成功：淡出全屏登录页，进入管理主界面
+      function enterAdmin() {
+        loginPage.classList.add('hide');
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(function () { loginPage.hidden = true; }, 280);
+        adminPage.hidden = false;
+        requestAnimationFrame(function () { adminPage.classList.add('show'); });
+        loadRecords();
+        subscribeRealtime();
+      }
+
+      // 退出登录：回到全屏登录页
+      function showLogin() {
+        clearTimeout(hideTimer);
+        clearRefreshTimers();
+        setRefreshing(false);
+        adminPage.classList.remove('show');
+        adminPage.hidden = true;
+        loginPage.hidden = false;
+        requestAnimationFrame(function () { loginPage.classList.remove('hide'); });
+        errBox.classList.remove('show');
+        userInput.value = '';
+        pwdInput.value = '';
+        // 重新播放卡片弹出动画
+        loginCard.style.animation = 'none';
+        void loginCard.offsetWidth;
+        loginCard.style.animation = '';
+        setTimeout(function () { userInput.focus(); }, 160);
+      }
+
+      // 密码框使用标准密码输入（允许字母/数字/符号，原生圆点掩码），不再过滤非数字字符
+
+      function showLoginError(msg) {
+        errBox.textContent = msg || '账号或密码错误，请重新输入';
+        errBox.classList.add('show');
+        loginCard.classList.remove('shake');
+        void loginCard.offsetWidth; // 重新触发抖动动画
+        loginCard.classList.add('shake');
+        pwdInput.select();
+      }
+
+      // 登录框输入“小宋”等用户名时映射到管理员邮箱；直接输入邮箱也可以
+      function resolveLoginEmail(u) {
+        return u.indexOf('@') !== -1 ? u : ADMIN_EMAIL;
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!sb) { showLoginError('请先在文件顶部填写 Supabase 配置'); return; }
+        var u = userInput.value.trim();
+        var p = pwdInput.value;
+        if (!u || !p) { showLoginError('请输入账号和密码'); return; }
+
+        var loginBtn = form.querySelector('.login-btn');
+        loginBtn.disabled = true;
+        loginBtn.textContent = '登录中…';
+        errBox.classList.remove('show');
+
+        sb.auth.signInWithPassword({ email: resolveLoginEmail(u), password: p }).then(function (res) {
+          if (res.error) throw res.error;
+          sessionStorage.setItem(SESSION_KEY, '1');
+          enterAdmin();
+        }).catch(function (err) {
+          var msg = err && err.message ? err.message : '账号或密码错误，请重新输入';
+          if (err && (err.code === 'invalid_credentials' || /invalid login/i.test(msg))) {
+            msg = '邮箱或密码错误：请确认密码大小写、是否含字母；若忘记密码，可在 Supabase 控制台「身份验证→用户」里重置。';
+          }
+          showLoginError(msg);
+        }).then(function () {
+          loginBtn.disabled = false;
+          loginBtn.textContent = '登 录';
+        });
+      });
+
+      logoutBtn.addEventListener('click', function () {
+        if (sb) sb.auth.signOut().catch(function () {});
+        sessionStorage.removeItem(SESSION_KEY);
+        showLogin();
+      });
+
+      var refreshSpinner = document.getElementById('refreshSpinner');
+      var refreshLabel = document.getElementById('refreshLabel');
+      var refreshing = false;
+
+      // 切换刷新加载态：图标旋转、按钮禁用、文案变化
+      function setRefreshing(on) {
+        refreshing = on;
+        refreshBtn.disabled = on;
+        refreshSpinner.hidden = !on;
+        refreshLabel.textContent = on ? '刷新中' : '刷新';
+      }
+
+      // 清理实时订阅与刷新态（退出登录时调用）
+      function clearRefreshTimers() {
+        if (realtimeChannel && sb) {
+          try { sb.removeChannel(realtimeChannel); } catch (e) {}
+          realtimeChannel = null;
+        }
+        setRefreshing(false);
+      }
+
+      // 拉取云端最新记录；请求完成（成功或失败）后关闭加载图标
+      function loadRecords() {
+        if (!sb) { setRefreshing(false); return; }
+        setRefreshing(true);
+        fetchRecords().then(function (list) {
+          render(list);
+        }).catch(function (err) {
+          console.error('读取记录失败', err);
+          listEl.innerHTML = '';
+          emptyEl.hidden = false;
+          emptyEl.querySelector('p').textContent = '读取失败，请检查网络或 Supabase 配置';
+        }).then(function () {
+          setRefreshing(false);
+        });
+      }
+
+      // 订阅 records 表的新增事件：用户一提交，管理员端自动出现新记录
+      function subscribeRealtime() {
+        if (!sb || realtimeChannel) return;
+        realtimeChannel = sb.channel('records-realtime')
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'records' }, function () {
+            loadRecords();
+          })
+          .subscribe();
+      }
+
+      // 手动刷新：点击后显示加载图标，收到云端响应即停止
+      refreshBtn.addEventListener('click', function () {
+        if (refreshing) return;
+        loadRecords();
+      });
+
+      // 初始化：本地标记已登录且 Supabase 会话仍有效，则直接进入主界面；否则停留在登录页
+      if (sb && sessionStorage.getItem(SESSION_KEY) === '1') {
+        sb.auth.getSession().then(function (res) {
+          if (res.data.session) {
+            loginPage.hidden = true;
+            adminPage.hidden = false;
+            adminPage.classList.add('show');
+            loadRecords();
+            subscribeRealtime();
+          } else {
+            sessionStorage.removeItem(SESSION_KEY);
+          }
+        }).catch(function () {
+          sessionStorage.removeItem(SESSION_KEY);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
