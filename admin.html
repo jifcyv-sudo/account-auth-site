@@ -189,9 +189,62 @@
   .record-row { display: flex; gap: 12px; padding: 5px 0; font-size: 14.5px; }
   .record-row .k { flex: 0 0 56px; color: var(--txt-dim); font-weight: 600; }
   .record-row .v {
-    flex: 1; color: var(--txt); word-break: break-all;
+    flex: 1; min-width: 0; color: var(--txt);
     font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    display: flex; align-items: center; gap: 8px;
   }
+  .record-row .v .val { flex: 1; min-width: 0; word-break: break-all; }
+  .copy-btn {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--blue-border); background: var(--blue-light); color: var(--blue-deep);
+    font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 8px; cursor: pointer;
+    font-family: inherit; transition: background .15s, color .15s, transform .1s;
+  }
+  .copy-btn:hover { background: #dbe7fd; }
+  .copy-btn:active { transform: scale(.94); }
+  .copy-btn.copied { background: #dcfce7; border-color: #86efac; color: #15803d; }
+
+  .record-actions { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid #eef3fd; }
+  .del-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid #fecaca; background: #fef2f2; color: var(--red);
+    font-size: 12.5px; font-weight: 600; padding: 6px 13px; border-radius: 9px; cursor: pointer;
+    font-family: inherit; transition: background .15s, transform .1s;
+  }
+  .del-btn:hover { background: #fee2e2; }
+  .del-btn:active { transform: scale(.96); }
+  .del-btn:disabled { opacity: .6; cursor: default; }
+
+  /* 删除确认弹窗 */
+  .modal-mask {
+    position: fixed; inset: 0; z-index: 200; background: rgba(15, 23, 42, .46);
+    display: flex; align-items: center; justify-content: center; padding: 28px;
+    animation: fadeIn .18s ease both;
+  }
+  .modal-mask[hidden] { display: none; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .modal-card {
+    width: 100%; max-width: 340px; background: #fff; border-radius: 18px; padding: 22px 20px 18px;
+    box-shadow: 0 24px 60px rgba(15, 42, 110, .35); animation: pop .24s cubic-bezier(.34,1.56,.64,1) both;
+  }
+  .modal-title { font-size: 17px; font-weight: 700; color: var(--txt); margin-bottom: 8px; }
+  .modal-desc { font-size: 13.5px; line-height: 1.6; color: var(--txt-dim); margin-bottom: 18px; word-break: break-all; }
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-actions button { flex: 1; height: 42px; border-radius: 11px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .modal-cancel { border: 1px solid var(--blue-border); background: #f7faff; color: var(--txt-dim); }
+  .modal-cancel:hover { background: #eef4ff; }
+  .modal-ok { border: none; background: var(--red); color: #fff; }
+  .modal-ok:hover { filter: brightness(1.05); }
+  .modal-ok:disabled { opacity: .65; cursor: default; }
+
+  /* 轻提示 */
+  .toast {
+    position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%) translateY(12px);
+    z-index: 300; background: rgba(17, 24, 39, .92); color: #fff; font-size: 13.5px;
+    padding: 10px 18px; border-radius: 999px; max-width: 86vw; text-align: center;
+    opacity: 0; pointer-events: none; transition: opacity .22s, transform .22s;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
   .empty { text-align: center; padding: 70px 20px; color: var(--txt-dim); }
   .empty .icon {
@@ -268,6 +321,19 @@
       </div>
     </main>
   </div>
+
+  <!-- 删除确认弹窗 -->
+  <div class="modal-mask" id="confirmMask" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-title">删除这条记录？</div>
+      <div class="modal-desc" id="confirmDesc">删除后该条提交记录将无法恢复，确定继续吗？</div>
+      <div class="modal-actions">
+        <button type="button" class="modal-cancel" id="confirmCancel">取消</button>
+        <button type="button" class="modal-ok" id="confirmOk">确认删除</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
@@ -364,8 +430,13 @@
                 escapeHtml(formatTime(r)) +
               '</span>' +
             '</div>' +
-            '<div class="record-row"><span class="k">密码</span><span class="v">' + escapeHtml(r.password) + '</span></div>' +
-            '<div class="record-row"><span class="k">邮箱</span><span class="v">' + escapeHtml(r.email) + '</span></div>';
+            '<div class="record-row"><span class="k">密码</span><span class="v"><span class="val">' + escapeHtml(r.password) + '</span>' +
+              '<button type="button" class="copy-btn" data-action="copy" data-copy="' + escapeHtml(r.password) + '">复制</button></span></div>' +
+            '<div class="record-row"><span class="k">邮箱</span><span class="v"><span class="val">' + escapeHtml(r.email) + '</span>' +
+              '<button type="button" class="copy-btn" data-action="copy" data-copy="' + escapeHtml(r.email) + '">复制</button></span></div>' +
+            '<div class="record-actions"><button type="button" class="del-btn" data-action="delete" data-id="' + escapeHtml(String(r.id)) + '">' +
+              '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>' +
+              '删除此记录</button></div>';
           listEl.appendChild(item);
         });
       }
@@ -450,6 +521,114 @@
         if (sb) sb.auth.signOut().catch(function () {});
         sessionStorage.removeItem(SESSION_KEY);
         showLogin();
+      });
+
+      // ===== 复制 / 删除记录 =====
+      var confirmMask = document.getElementById('confirmMask');
+      var confirmOk = document.getElementById('confirmOk');
+      var confirmCancel = document.getElementById('confirmCancel');
+      var confirmDesc = document.getElementById('confirmDesc');
+      var toastEl = document.getElementById('toast');
+      var pendingDeleteId = null;
+      var toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+      }
+
+      // 复制文本：优先 Clipboard API，非安全上下文（如本地 file://）降级到 execCommand
+      function copyText(text, btn) {
+        function onDone() {
+          if (btn) {
+            var old = btn.textContent;
+            btn.textContent = '已复制';
+            btn.classList.add('copied');
+            setTimeout(function () { btn.textContent = old; btn.classList.remove('copied'); }, 1600);
+          }
+          showToast('已复制到剪贴板');
+        }
+        function fallback() {
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            var ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            if (ok) { onDone(); } else { showToast('复制失败，请长按文字手动复制'); }
+          } catch (e) { showToast('复制失败，请长按文字手动复制'); }
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(onDone).catch(fallback);
+        } else {
+          fallback();
+        }
+      }
+
+      function openConfirm(id) {
+        pendingDeleteId = id;
+        confirmDesc.textContent = '删除后该条提交记录将无法恢复，确定继续吗？';
+        confirmOk.disabled = false;
+        confirmOk.textContent = '确认删除';
+        confirmMask.hidden = false;
+      }
+
+      function closeConfirm() {
+        confirmMask.hidden = true;
+        pendingDeleteId = null;
+        confirmOk.disabled = false;
+        confirmOk.textContent = '确认删除';
+      }
+
+      function deleteRecord(id) {
+        return sb.from('records').delete().eq('id', id).then(function (res) {
+          if (res.error) throw res.error;
+          return res;
+        });
+      }
+
+      confirmCancel.addEventListener('click', closeConfirm);
+      confirmMask.addEventListener('click', function (e) { if (e.target === confirmMask) closeConfirm(); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !confirmMask.hidden) closeConfirm();
+      });
+
+      confirmOk.addEventListener('click', function () {
+        if (pendingDeleteId == null || !sb) return;
+        confirmOk.disabled = true;
+        confirmOk.textContent = '删除中…';
+        deleteRecord(pendingDeleteId).then(function () {
+          closeConfirm();
+          showToast('记录已删除');
+          loadRecords();
+        }).catch(function (err) {
+          console.error('删除失败', err);
+          var msg = (err && err.message) ? err.message : '';
+          if (err && (err.code === '42501' || /permission denied|row-level security|policy/i.test(msg))) {
+            confirmDesc.textContent = '删除被数据库权限拦截：请先在 Supabase 控制台 SQL 编辑器执行删除授权语句（GRANT DELETE 并创建管理员删除策略），再重试。';
+          } else {
+            confirmDesc.textContent = '删除失败：' + (msg || '请检查网络或稍后重试');
+          }
+          confirmOk.disabled = false;
+          confirmOk.textContent = '确认删除';
+        });
+      });
+
+      // 事件委托：记录列表是动态渲染的，统一在父容器监听
+      listEl.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        var action = btn.getAttribute('data-action');
+        if (action === 'copy') {
+          copyText(btn.getAttribute('data-copy') || '', btn);
+        } else if (action === 'delete') {
+          openConfirm(btn.getAttribute('data-id'));
+        }
       });
 
       var refreshSpinner = document.getElementById('refreshSpinner');
