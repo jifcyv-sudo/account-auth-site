@@ -173,18 +173,26 @@
     border-radius: 14px; padding: 12px 14px; margin-bottom: 16px;
     box-shadow: 0 6px 20px rgba(37, 99, 235, .07);
   }
-  .search-input-wrap { position: relative; display: flex; align-items: center; }
-  .search-input-wrap svg {
+  .search-input-wrap { position: relative; display: flex; align-items: center; gap: 9px; }
+  .search-input-wrap .search-icon {
     position: absolute; left: 13px; width: 17px; height: 17px;
     color: #8aa0c8; pointer-events: none;
   }
   .search-input {
-    width: 100%; height: 44px; padding: 0 14px 0 40px;
+    flex: 1; min-width: 0; height: 44px; padding: 0 14px 0 40px;
     border: 1.5px solid var(--blue-border); border-radius: 11px;
     background: #f7faff; color: var(--txt); font-size: 14.5px; font-family: inherit;
     outline: none; transition: border-color .18s, box-shadow .18s, background .18s;
   }
   .search-input:focus { border-color: var(--blue); background: #fff; box-shadow: 0 0 0 3px rgba(37, 99, 235, .14); }
+  .search-btn {
+    flex: none; height: 44px; padding: 0 18px; border: none; border-radius: 11px;
+    background: var(--blue-grad); color: #fff; font-size: 14px; font-weight: 600;
+    font-family: inherit; cursor: pointer; box-shadow: 0 8px 18px rgba(37, 99, 235, .24);
+    transition: filter .15s, transform .1s;
+  }
+  .search-btn:hover { filter: brightness(1.06); }
+  .search-btn:active { transform: scale(.97); }
   .search-meta {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     margin-top: 9px; font-size: 12.5px; color: var(--txt-dim);
@@ -356,8 +364,9 @@
 
       <div class="search-bar">
         <div class="search-input-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
           <input class="search-input" id="searchInput" type="search" autocomplete="off" placeholder="搜索邮箱、密码、时间或记录编号">
+          <button class="search-btn" id="searchBtn" type="button">搜索</button>
         </div>
         <div class="search-meta">
           <span id="searchMeta">输入关键词后筛选当前已加载记录</span>
@@ -424,10 +433,12 @@
       var refreshBtn = document.getElementById('refreshBtn');
       var logoutBtn = document.getElementById('logoutBtn');
       var searchInput = document.getElementById('searchInput');
+      var searchBtn = document.getElementById('searchBtn');
       var clearSearchBtn = document.getElementById('clearSearchBtn');
       var searchMeta = document.getElementById('searchMeta');
       var lockedPanel = document.getElementById('lockedPanel');
       var allRecords = [];
+      var appliedKeyword = '';
       var lockedRecordId = null;
 
       // 从 Supabase 云端读取记录（按创建时间倒序，最新在前）
@@ -537,7 +548,7 @@
         listEl.innerHTML = '';
         emptyEl.querySelector('p').textContent = '暂无提交记录';
 
-        var keyword = searchInput.value.trim().toLowerCase();
+        var keyword = appliedKeyword.trim().toLowerCase();
         var sorted = sortRecords(allRecords);
         var filtered = sorted.filter(function (r) {
           return recordMatches(r, keyword, recordIndex(r, sorted));
@@ -546,7 +557,7 @@
         clearSearchBtn.hidden = !keyword;
         searchMeta.textContent = keyword
           ? '筛选出 ' + filtered.length + ' / ' + allRecords.length + ' 条记录'
-          : '输入关键词后筛选当前已加载记录';
+          : '输入关键词后点击搜索按钮';
 
         renderLockedRecord();
 
@@ -778,12 +789,23 @@
         }
       });
 
-      searchInput.addEventListener('input', function () {
+      function applySearch() {
+        appliedKeyword = searchInput.value.trim();
         render(allRecords);
+      }
+
+      searchBtn.addEventListener('click', applySearch);
+
+      searchInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applySearch();
+        }
       });
 
       clearSearchBtn.addEventListener('click', function () {
         searchInput.value = '';
+        appliedKeyword = '';
         render(allRecords);
         searchInput.focus();
       });
