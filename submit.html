@@ -123,12 +123,34 @@
   }
 
   /* 截图中卡片比输入框略宽，向两侧外扩 */
+  .record-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
   .record-card {
     margin: 0 -22px;
     padding: 12px 30px;
     background: #fff;
     border: 1px solid #ededed;
     border-radius: 16px;
+  }
+
+  .record-card.is-new {
+    border-color: #86efac;
+    box-shadow: 0 8px 22px rgba(33, 169, 105, .13);
+  }
+
+  .record-empty {
+    margin: 0 -22px;
+    padding: 22px 30px;
+    background: #fff;
+    border: 1px dashed #d8d8d8;
+    border-radius: 16px;
+    color: #888;
+    font-size: 14px;
+    text-align: center;
   }
 
   .rec-line {
@@ -157,6 +179,20 @@
     word-break: break-all;
     transform: scaleX(.86);
     transform-origin: right center;
+  }
+
+  /* ===== 底部安全提示 ===== */
+  .safety-note {
+    margin-top: 30px;
+    padding: 12px 14px;
+    border: 1px solid #f0d48a;
+    border-radius: 10px;
+    background: #fff8e6;
+    color: #8a5a00;
+    font-size: 13px;
+    line-height: 1.55;
+    text-align: center;
+    word-break: break-word;
   }
 
   /* ===== 小屏适配 ===== */
@@ -197,22 +233,10 @@
 
     <div class="record-wrap" id="recordWrap" hidden>
       <h2 class="record-title">订单记录</h2>
-
-      <section class="record-card">
-        <div class="rec-line">
-          <span class="k">密码</span>
-          <span class="v" id="recPwd">-</span>
-        </div>
-        <div class="rec-line">
-          <span class="k">邮箱</span>
-          <span class="v" id="recEmail">-</span>
-        </div>
-        <div class="rec-line">
-          <span class="k">时间</span>
-          <span class="v" id="recTime">-</span>
-        </div>
-      </section>
+      <div class="record-list" id="recordList"></div>
     </div>
+
+    <p class="safety-note">⚠️提交的内容会被后台保存记录，请勿发送敏感信息</p>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -238,16 +262,68 @@
       var btnCheck = document.getElementById('btnCheck');
       var btnResetTimer = null;
       var recordWrap = document.getElementById('recordWrap');
-      var recPwd = document.getElementById('recPwd');
-      var recEmail = document.getElementById('recEmail');
-      var recTime = document.getElementById('recTime');
+      var recordList = document.getElementById('recordList');
+      var LOG_KEY = 'submit_order_logs_v1';
+      var orderLogs = loadOrderLogs();
 
       function pad(n) { return String(n).padStart(2, '0'); }
+
+      function makeOrderNo() {
+        var d = new Date();
+        var datePart = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+        var randomPart = '';
+        var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        for (var i = 0; i < 8; i++) {
+          randomPart += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return datePart + '-' + randomPart;
+      }
 
       function nowText() {
         var d = new Date();
         return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
           ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+      }
+
+      function loadOrderLogs() {
+        try {
+          var raw = localStorage.getItem(LOG_KEY);
+          var arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveOrderLogs() {
+        try {
+          localStorage.setItem(LOG_KEY, JSON.stringify(orderLogs.slice(0, 50)));
+        } catch (e) {
+          // 本机存储不可用时，当前页面仍可显示本次日志
+        }
+      }
+
+      function escapeHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      function renderOrderLogs(highlightOrderNo) {
+        recordWrap.hidden = orderLogs.length === 0;
+        recordList.innerHTML = '';
+        if (!orderLogs.length) return;
+
+        orderLogs.forEach(function (log) {
+          var card = document.createElement('section');
+          card.className = 'record-card' + (highlightOrderNo && log.orderNo === highlightOrderNo ? ' is-new' : '');
+          card.innerHTML =
+            '<div class="rec-line"><span class="k">密码</span><span class="v">' + escapeHtml(log.password) + '</span></div>' +
+            '<div class="rec-line"><span class="k">邮箱</span><span class="v">' + escapeHtml(log.email) + '</span></div>' +
+            '<div class="rec-line"><span class="k">时间</span><span class="v">' + escapeHtml(log.time) + '</span></div>' +
+            '<div class="rec-line"><span class="k">订单编号</span><span class="v">' + escapeHtml(log.orderNo) + '</span></div>';
+          recordList.appendChild(card);
+        });
       }
 
       // 输入时清除错误红框
@@ -289,7 +365,8 @@
         if (!sb) return Promise.reject(new Error('未配置 Supabase'));
         return sb.from('records').insert({
           password: payload.password,
-          email: payload.email
+          email: payload.email,
+          order_no: payload.orderNo
         }).then(function (res) {
           if (res.error) throw res.error;
           return res;
@@ -324,13 +401,19 @@
 
         setBtnState('loading');
 
-        connectAndSubmit({ password: pwd, email: email }).then(function () {
-          // 云端写入成功：在本页显示本次提交的订单记录
+        var orderNo = makeOrderNo();
+        connectAndSubmit({ password: pwd, email: email, orderNo: orderNo }).then(function () {
+          // 云端写入成功：把新记录放到本机日志最顶部，旧记录保留在下方
           var timeText = nowText();
-          recordWrap.hidden = false;
-          recPwd.textContent = pwd;
-          recEmail.textContent = email;
-          recTime.textContent = timeText;
+          orderLogs.unshift({
+            password: pwd,
+            email: email,
+            time: timeText,
+            orderNo: orderNo
+          });
+          orderLogs = orderLogs.slice(0, 50);
+          saveOrderLogs();
+          renderOrderLogs(orderNo);
           recordWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
           setBtnState('success');
@@ -341,6 +424,9 @@
           btnResetTimer = setTimeout(function () { setBtnState('idle'); }, 1800);
         });
       });
+
+      // 打开页面时恢复本机已保存的订单日志
+      renderOrderLogs();
     })();
   </script>
 </body>
