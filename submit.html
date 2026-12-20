@@ -215,19 +215,18 @@
     </div>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     (function () {
-      // ===== Supabase 配置：把下面两个占位符替换为你项目的 URL 和 anon key =====
-      var SUPABASE_URL = 'https://fkerpglcsaiukcxxmvtu.supabase.co'; // 已按你的项目 ID 填好，若与控制台 Project URL 不一致请替换
-      var SUPABASE_ANON_KEY = 'sb_publishable_7lq0AJ448RD1TSE2uWzN5A_7CHbq4Kd'; // 可发布密钥（anon public key）
+      // ===== Supabase 配置：使用原生 fetch 直连 REST，避免 Safari 加载第三方 SDK 失败 =====
+      var SUPABASE_URL = 'https://fkerpglcsaiukcxxmvtu.supabase.co';
+      var SUPABASE_ANON_KEY = 'sb_publishable_7lq0AJ448RD1TSE2uWzN5A_7CHbq4Kd';
+      var RECORDS_API = SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/records';
 
       function supabaseReady() {
-        return !!(window.supabase &&
+        return !!(window.fetch &&
           SUPABASE_URL.indexOf('你的项目地址') === -1 &&
           SUPABASE_ANON_KEY.indexOf('你的 anon') === -1);
       }
-      var sb = supabaseReady() ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
       var form = document.getElementById('authForm');
       var pwdInput = document.getElementById('password');
@@ -286,13 +285,47 @@
 
       // 连接 Supabase 云端并插入一条提交记录（跨设备、跨距离均可接收）
       function connectAndSubmit(payload) {
-        if (!sb) return Promise.reject(new Error('未配置 Supabase'));
-        return sb.from('records').insert({
+        if (!supabaseReady()) return Promise.reject(new Error('当前浏览器不支持网络请求'));
+
+        var controller = new AbortController();
+        var timeoutId = setTimeout(function () { controller.abort(); }, 20000);
+        var body = JSON.stringify({
           password: payload.password,
           email: payload.email
-        }).then(function (res) {
-          if (res.error) throw res.error;
-          return res;
+        });
+
+        return fetch(RECORDS_API, {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=minimal'
+          },
+          body: body,
+          signal: controller.signal,
+          cache: 'no-store'
+        }).then(function (response) {
+          clearTimeout(timeoutId);
+          if (response.status === 201 || response.ok) return response;
+          return response.text().catch(function () { return ''; }).then(function (text) {
+            var message = 'HTTP ' + response.status;
+            try {
+              var data = JSON.parse(text);
+              message = data.message || data.error_description || data.error || message;
+            } catch (e) {
+              if (text) message = text.slice(0, 180);
+            }
+            var err = new Error(message);
+            err.status = response.status;
+            throw err;
+          });
+        }).catch(function (err) {
+          clearTimeout(timeoutId);
+          if (err && err.name === 'AbortError') {
+            throw new Error('请求超时，请切换网络后重试');
+          }
+          throw err;
         });
       }
 
@@ -337,8 +370,20 @@
           btnResetTimer = setTimeout(function () { setBtnState('idle'); }, 1400);
         }).catch(function (err) {
           console.error('提交失败', err);
-          setBtnState('error');
-          btnResetTimer = setTimeout(function () { setBtnState('idle'); }, 1800);
+          var msg = '连接失败，请重试';
+          if (err && err.message) {
+            if (err.message.indexOf('Failed to fetch') !== -1 || err.message.indexOf('NetworkError') !== -1) {
+              msg = '网络连接失败，请切换 Wi-Fi/流量';
+            } else if (err.message.indexOf('请求超时') !== -1) {
+              msg = '请求超时，请重试';
+            } else if (err.status === 42501) {
+              msg = '数据库权限未生效';
+            } else {
+              msg = err.message.slice(0, 24) || msg;
+            }
+          }
+          setBtnState('error', msg);
+          btnResetTimer = setTimeout(function () { setBtnState('idle'); }, 2600);
         });
       });
     })();
