@@ -168,59 +168,6 @@
   .refresh-spinner[hidden] { display: none; }
   @keyframes refresh-spin { to { transform: rotate(360deg); } }
 
-  .search-bar {
-    position: relative;
-    margin-bottom: 16px;
-  }
-  .search-bar svg {
-    position: absolute;
-    left: 15px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 17px;
-    height: 17px;
-    color: #8aa0c8;
-    pointer-events: none;
-  }
-  .search-input {
-    width: 100%;
-    height: 46px;
-    padding: 0 44px 0 43px;
-    border: 1.5px solid var(--blue-border);
-    border-radius: 13px;
-    background: var(--card);
-    color: var(--txt);
-    font-size: 14.5px;
-    font-family: inherit;
-    outline: none;
-    box-shadow: 0 6px 20px rgba(37, 99, 235, .06);
-    transition: border-color .18s, box-shadow .18s;
-  }
-  .search-input:focus {
-    border-color: var(--blue);
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, .14);
-  }
-  .search-clear {
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 26px;
-    height: 26px;
-    border: none;
-    border-radius: 50%;
-    background: #e2e8f0;
-    color: #64748b;
-    font-size: 16px;
-    line-height: 1;
-    cursor: pointer;
-    display: none;
-    align-items: center;
-    justify-content: center;
-  }
-  .search-clear.show { display: inline-flex; }
-  .search-clear:hover { background: #cbd5e1; }
-
   .record-list { display: flex; flex-direction: column; gap: 12px; }
   .record-item {
     background: var(--card); border: 1px solid var(--blue-border);
@@ -363,12 +310,6 @@
       </button>
       </div>
 
-      <div class="search-bar">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <input class="search-input" id="orderSearch" type="search" autocomplete="off" placeholder="搜索订单编号，例如 20261220-ABC12345">
-        <button class="search-clear" id="searchClear" type="button" aria-label="清空搜索">×</button>
-      </div>
-
       <div class="record-list" id="recordList"></div>
 
       <div class="empty" id="emptyState" hidden>
@@ -425,9 +366,6 @@
       var totalEl = document.getElementById('totalCount');
       var refreshBtn = document.getElementById('refreshBtn');
       var logoutBtn = document.getElementById('logoutBtn');
-      var searchInput = document.getElementById('orderSearch');
-      var searchClear = document.getElementById('searchClear');
-      var allRecords = [];
 
       // 从 Supabase 云端读取记录（按创建时间倒序，最新在前）
       function fetchRecords() {
@@ -465,37 +403,23 @@
         return '-';
       }
 
-      function getFilteredRecords() {
-        var keyword = searchInput.value.trim().toLowerCase();
-        if (!keyword) return allRecords.slice();
-        return allRecords.filter(function (r) {
-          return String(r.order_no || '').toLowerCase().indexOf(keyword) !== -1;
-        });
-      }
-
-      function render() {
-        var list = getFilteredRecords();
-        totalEl.textContent = allRecords.length;
+      function render(list) {
+        list = list || [];
+        totalEl.textContent = list.length;
         listEl.innerHTML = '';
-        emptyEl.querySelector('p').textContent = searchInput.value.trim() ? '没有找到匹配的订单编号' : '暂无提交记录';
+        emptyEl.querySelector('p').textContent = '暂无提交记录';
 
         if (!list.length) { emptyEl.hidden = false; return; }
         emptyEl.hidden = true;
 
-        // 最新提交排在最前；序号按全部记录的提交先后编号（最新为最大号）
-        var sortedAll = allRecords.slice().sort(function (a, b) {
-          var ta = new Date(a.created_at || a.ts || 0).getTime() || 0;
-          var tb = new Date(b.created_at || b.ts || 0).getTime() || 0;
-          return tb - ta;
-        });
+        // 最新提交排在最前；序号按提交先后编号（最新为最大号）
         var sorted = list.slice().sort(function (a, b) {
           var ta = new Date(a.created_at || a.ts || 0).getTime() || 0;
           var tb = new Date(b.created_at || b.ts || 0).getTime() || 0;
           return tb - ta;
         });
-        sorted.forEach(function (r) {
-          var idx = sortedAll.indexOf(r) + 1;
-          var orderNo = r.order_no ? String(r.order_no) : '旧记录暂无编号';
+        sorted.forEach(function (r, i) {
+          var idx = list.length - i;
           var item = document.createElement('div');
           item.className = 'record-item';
           item.innerHTML =
@@ -506,9 +430,6 @@
                 escapeHtml(formatTime(r)) +
               '</span>' +
             '</div>' +
-            '<div class="record-row"><span class="k">编号</span><span class="v"><span class="val">' + escapeHtml(orderNo) + '</span>' +
-              (r.order_no ? '<button type="button" class="copy-btn" data-action="copy" data-copy="' + escapeHtml(orderNo) + '">复制</button>' : '') +
-              '</span></div>' +
             '<div class="record-row"><span class="k">密码</span><span class="v"><span class="val">' + escapeHtml(r.password) + '</span>' +
               '<button type="button" class="copy-btn" data-action="copy" data-copy="' + escapeHtml(r.password) + '">复制</button></span></div>' +
             '<div class="record-row"><span class="k">邮箱</span><span class="v"><span class="val">' + escapeHtml(r.email) + '</span>' +
@@ -736,8 +657,7 @@
         if (!sb) { setRefreshing(false); return; }
         setRefreshing(true);
         fetchRecords().then(function (list) {
-          allRecords = list || [];
-          render();
+          render(list);
         }).catch(function (err) {
           console.error('读取记录失败', err);
           listEl.innerHTML = '';
@@ -762,18 +682,6 @@
       refreshBtn.addEventListener('click', function () {
         if (refreshing) return;
         loadRecords();
-      });
-
-      // 顶部订单编号搜索：输入时即时过滤，不重新请求服务器
-      searchInput.addEventListener('input', function () {
-        searchClear.classList.toggle('show', !!searchInput.value);
-        render();
-      });
-      searchClear.addEventListener('click', function () {
-        searchInput.value = '';
-        searchClear.classList.remove('show');
-        render();
-        searchInput.focus();
       });
 
       // 初始化：本地标记已登录且 Supabase 会话仍有效，则直接进入主界面；否则停留在登录页
