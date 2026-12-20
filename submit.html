@@ -107,6 +107,7 @@
 
   .submit-btn:active { transform: scale(.985); }
   .submit-btn:disabled { cursor: default; }
+  .submit-btn.is-success { background: #9ca3af; opacity: 1; }
   .submit-btn.is-error { background: #dc2626; }
 
   /* ===== 订单记录区 ===== */
@@ -268,7 +269,7 @@
           submitBtn.classList.add('is-success');
           btnSpinner.hidden = true;
           btnCheck.hidden = false;
-          btnText.textContent = '连接成功';
+          btnText.textContent = '已提交';
         } else if (state === 'error') {
           submitBtn.disabled = true;
           submitBtn.classList.add('is-error');
@@ -367,7 +368,6 @@
           recordWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
           setBtnState('success');
-          btnResetTimer = setTimeout(function () { setBtnState('idle'); }, 1400);
         }).catch(function (err) {
           console.error('提交失败', err);
           var msg = '连接失败，请重试';
