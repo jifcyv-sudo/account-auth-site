@@ -475,11 +475,19 @@
         renderHistory();
       }
 
+      function emailHasError() {
+        return !emailError.hidden;
+      }
+
+      function canSubmit() {
+        return !!(pwdInput.value.trim() && emailInput.value.trim()) && !emailHasError();
+      }
+
       function updateSubmitReady() {
-        var ready = !!(pwdInput.value.trim() && emailInput.value.trim());
         if (!submitBtn.classList.contains('is-loading') &&
             !submitBtn.classList.contains('is-success') &&
             !submitBtn.classList.contains('is-error')) {
+          var ready = canSubmit();
           submitBtn.disabled = !ready;
           submitBtn.classList.toggle('is-ready', ready);
         }
@@ -504,10 +512,14 @@
                   emailInput.classList.remove('invalid');
                   emailError.hidden = true;
                 }
+                updateSubmitReady();
               }, 300);
             }
           }
 
+          if (submitBtn.classList.contains('is-error')) {
+            setBtnState('idle');
+          }
           updateSubmitReady();
         });
       });
@@ -534,8 +546,9 @@
           btnCheck.hidden = true;
           btnText.textContent = msg || '连接失败请重试';
         } else {
-          submitBtn.disabled = !(pwdInput.value.trim() && emailInput.value.trim());
-          submitBtn.classList.toggle('is-ready', !submitBtn.disabled);
+          var ready = canSubmit();
+          submitBtn.disabled = !ready;
+          submitBtn.classList.toggle('is-ready', ready);
           btnSpinner.hidden = true;
           btnCheck.hidden = true;
           btnText.textContent = '提交';
@@ -630,6 +643,7 @@
         }
 
         if (!valid) {
+          setBtnState('idle');
           (pwd ? emailInput : pwdInput).focus();
           return;
         }
