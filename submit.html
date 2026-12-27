@@ -166,8 +166,15 @@
   }
 
   .submit-btn.is-success {
-    background: #8fa39a;
-    cursor: default;
+    background: var(--disabled);
+    cursor: not-allowed;
+  }
+
+  input.is-locked {
+    background: #f6f8f7;
+    color: #4f5753;
+    -webkit-text-fill-color: #4f5753;
+    opacity: 1;
   }
 
   .submit-btn.is-error {
@@ -335,6 +342,7 @@
       var btnResetTimer = null;
       var emailCheckTimer = null;
       var emailCheckState = 'idle';
+      var formLocked = false;
 
       var HISTORY_KEY = 'auth_submit_history_v1';
       var HISTORY_LIMIT = 30;
@@ -485,6 +493,7 @@
       }
 
       function updateSubmitReady() {
+        if (formLocked) return;
         if (!submitBtn.classList.contains('is-loading') &&
             !submitBtn.classList.contains('is-success') &&
             !submitBtn.classList.contains('is-error')) {
@@ -676,21 +685,20 @@
         connectAndSubmit({ password: pwd, email: email }).then(function () {
           var timeText = nowText();
           saveHistory({ email: email, password: pwd, time: timeText });
-          setBtnState('success');
 
-          pwdInput.value = '';
-          emailInput.value = '';
-          emailCheckState = 'idle';
+          formLocked = true;
+          pwdInput.readOnly = true;
+          emailInput.readOnly = true;
+          pwdInput.classList.add('is-locked');
+          emailInput.classList.add('is-locked');
+          emailCheckState = 'valid';
           emailError.hidden = true;
-          emailInput.classList.remove('invalid');
+
+          setBtnState('success');
 
           setTimeout(function () {
             document.querySelector('.orders').scrollIntoView({ behavior: 'smooth', block: 'start' });
           }, 250);
-
-          btnResetTimer = setTimeout(function () {
-            setBtnState('idle');
-          }, 1800);
         }).catch(function (err) {
           console.error('提交失败', err);
           var msg = '连接失败请重试';
