@@ -39,13 +39,10 @@
     overflow: hidden;
   }
 
-  .logo img {
-    width: 40px;
-    height: 27px;
-    object-fit: cover;
-    border-radius: 4px;
-    box-shadow: 0 1px 5px rgba(0, 0, 0, .12);
-    transform: scale(1.12);
+  .flag-emoji {
+    font-size: 34px;
+    line-height: 1;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .12));
   }
 
   .title {
@@ -103,6 +100,15 @@
     border-color: #e0524d;
     box-shadow: 0 0 0 4px rgba(224, 82, 77, .12);
   }
+
+  .field-error {
+    margin: 8px 2px 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: #dc2626;
+  }
+
+  .field-error[hidden] { display: none; }
 
   .submit-btn {
     width: 100%;
@@ -260,7 +266,7 @@
 <body>
   <main class="page">
     <div class="logo">
-      <img src="assets/korea-flag.jpg" alt="韩国国旗">
+      <span class="flag-emoji" aria-label="韩国国旗">🇰🇷</span>
     </div>
 
     <h1 class="title">账号认证上传</h1>
@@ -275,6 +281,7 @@
       <div class="field">
         <label for="email">账号邮箱</label>
         <input id="email" type="text" autocomplete="off">
+        <div class="field-error" id="emailError" hidden>邮箱必须包含@符号</div>
       </div>
 
       <button type="submit" class="submit-btn" id="submitBtn" disabled>
@@ -310,6 +317,7 @@
       var form = document.getElementById('authForm');
       var pwdInput = document.getElementById('password');
       var emailInput = document.getElementById('email');
+      var emailError = document.getElementById('emailError');
       var submitBtn = document.getElementById('submitBtn');
       var btnText = document.getElementById('btnText');
       var btnSpinner = document.getElementById('btnSpinner');
@@ -395,6 +403,7 @@
       [pwdInput, emailInput].forEach(function (el) {
         el.addEventListener('input', function () {
           el.classList.remove('invalid');
+          if (el === emailInput) emailError.hidden = true;
           updateSubmitReady();
         });
       });
@@ -492,9 +501,19 @@
           pwdInput.classList.add('invalid');
           valid = false;
         }
+
         if (!email) {
           emailInput.classList.add('invalid');
+          emailError.textContent = '请输入账号邮箱';
+          emailError.hidden = false;
           valid = false;
+        } else if (email.indexOf('@') === -1) {
+          emailInput.classList.add('invalid');
+          emailError.textContent = '邮箱必须包含@符号';
+          emailError.hidden = false;
+          valid = false;
+        } else {
+          emailError.hidden = true;
         }
 
         if (!valid) {
