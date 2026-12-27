@@ -325,6 +325,7 @@
       var orderEmpty = document.getElementById('orderEmpty');
       var orderList = document.getElementById('orderList');
       var btnResetTimer = null;
+      var emailCheckTimer = null;
 
       var HISTORY_KEY = 'auth_submit_history_v1';
       var HISTORY_LIMIT = 30;
@@ -403,7 +404,26 @@
       [pwdInput, emailInput].forEach(function (el) {
         el.addEventListener('input', function () {
           el.classList.remove('invalid');
-          if (el === emailInput) emailError.hidden = true;
+
+          if (el === emailInput) {
+            emailError.hidden = true;
+            clearTimeout(emailCheckTimer);
+
+            var emailValue = emailInput.value.trim();
+            if (emailValue) {
+              emailCheckTimer = setTimeout(function () {
+                if (emailValue.indexOf('@') === -1) {
+                  emailInput.classList.add('invalid');
+                  emailError.textContent = '邮箱必须包含@符号';
+                  emailError.hidden = false;
+                } else {
+                  emailInput.classList.remove('invalid');
+                  emailError.hidden = true;
+                }
+              }, 300);
+            }
+          }
+
           updateSubmitReady();
         });
       });
@@ -522,6 +542,7 @@
         }
 
         clearTimeout(btnResetTimer);
+        clearTimeout(emailCheckTimer);
 
         if (!supabaseReady()) {
           setBtnState('error', '请先配置后台');
