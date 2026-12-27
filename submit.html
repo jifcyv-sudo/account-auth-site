@@ -386,19 +386,16 @@
         });
       }
 
-      function clearIndexedHistory() {
+      function readIndexedHistory() {
         return openHistoryDB().then(function (db) {
-          return new Promise(function (resolve) {
-            try {
-              var transaction = db.transaction(IDB_STORE, 'readwrite');
-              transaction.objectStore(IDB_STORE).clear();
-              transaction.oncomplete = function () { resolve(); };
-              transaction.onerror = function () { resolve(); };
-            } catch (e) {
-              resolve();
-            }
+          return new Promise(function (resolve, reject) {
+            var request = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get('list');
+            request.onsuccess = function () { resolve(Array.isArray(request.result) ? request.result : []); };
+            request.onerror = function () { reject(request.error); };
           });
-        }).catch(function () {});
+        }).catch(function () {
+          return [];
+        });
       }
 
       function writeIndexedHistory(list) {
@@ -617,12 +614,16 @@
       }
 
       memoryHistory = [];
-      try { localStorage.removeItem(HISTORY_KEY); } catch (e) {}
-      try { sessionStorage.removeItem(HISTORY_KEY); } catch (e) {}
-      clearIndexedHistory();
 
       renderHistory();
       updateSubmitReady();
+
+      readIndexedHistory().then(function (indexedList) {
+        if (!indexedList.length) return;
+        var merged = readHistory(indexedList);
+        writeHistory(merged);
+        renderHistory();
+      });
 
       window.addEventListener('pageshow', function () {
         renderHistory();
