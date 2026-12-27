@@ -337,6 +337,7 @@
 
       var HISTORY_KEY = 'auth_submit_history_v1';
       var HISTORY_LIMIT = 30;
+      var memoryHistory = [];
 
       function pad(n) { return String(n).padStart(2, '0'); }
 
@@ -346,9 +347,8 @@
           ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
       }
 
-      function readHistory() {
+      function safeParseHistory(raw) {
         try {
-          var raw = localStorage.getItem(HISTORY_KEY);
           var list = raw ? JSON.parse(raw) : [];
           return Array.isArray(list) ? list : [];
         } catch (e) {
@@ -356,12 +356,85 @@
         }
       }
 
+      var IDB_NAME = 'auth_submit_db';
+      var IDB_STORE = 'history';
+
+      function openHistoryDB() {
+        return new Promise(function (resolve, reject) {
+          if (!window.indexedDB) {
+            reject(new Error('IndexedDB unavailable'));
+            return;
+          }
+
+          var request = indexedDB.open(IDB_NAME, 1);
+          request.onupgradeneeded = function () {
+            if (!request.result.objectStoreNames.contains(IDB_STORE)) {
+              request.result.createObjectStore(IDB_STORE);
+            }
+          };
+          request.onsuccess = function () { resolve(request.result); };
+          request.onerror = function () { reject(request.error); };
+        });
+      }
+
+      function readIndexedHistory() {
+        return openHistoryDB().then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var request = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get('list');
+            request.onsuccess = function () { resolve(Array.isArray(request.result) ? request.result : []); };
+            request.onerror = function () { reject(request.error); };
+          });
+        }).catch(function () {
+          return [];
+        });
+      }
+
+      function writeIndexedHistory(list) {
+        return openHistoryDB().then(function (db) {
+          return new Promise(function (resolve, reject) {
+            var transaction = db.transaction(IDB_STORE, 'readwrite');
+            transaction.objectStore(IDB_STORE).put(list.slice(0, HISTORY_LIMIT), 'list');
+            transaction.oncomplete = function () { resolve(); };
+            transaction.onerror = function () { reject(transaction.error); };
+          });
+        }).catch(function () {});
+      }
+
+      function historyTimeValue(item) {
+        return new Date(String((item && item.time) || '').replace(' ', 'T')).getTime() || 0;
+      }
+
+      function readHistory(extraList) {
+        var sources = [];
+
+        try { sources.push(safeParseHistory(localStorage.getItem(HISTORY_KEY))); } catch (e) {}
+        try { sources.push(safeParseHistory(sessionStorage.getItem(HISTORY_KEY))); } catch (e) {}
+        sources.push(Array.isArray(extraList) ? extraList : []);
+        sources.push(memoryHistory);
+
+        var merged = {};
+        sources.forEach(function (list) {
+          list.forEach(function (item) {
+            if (!item || (!item.password && !item.email)) return;
+            var key = [item.time || '', item.email || '', item.password || ''].join('|');
+            if (!merged[key]) merged[key] = item;
+          });
+        });
+
+        return Object.keys(merged).map(function (key) {
+          return merged[key];
+        }).sort(function (a, b) {
+          return historyTimeValue(b) - historyTimeValue(a);
+        }).slice(0, HISTORY_LIMIT);
+      }
+
       function writeHistory(list) {
-        try {
-          localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_LIMIT)));
-        } catch (e) {
-          // 本地存储不可用时不影响云端提交
-        }
+        var data = JSON.stringify(list.slice(0, HISTORY_LIMIT));
+        memoryHistory = list.slice(0, HISTORY_LIMIT);
+
+        try { localStorage.setItem(HISTORY_KEY, data); } catch (e) {}
+        try { sessionStorage.setItem(HISTORY_KEY, data); } catch (e) {}
+        writeIndexedHistory(list);
       }
 
       function escapeHtml(value) {
@@ -514,6 +587,17 @@
 
       renderHistory();
       updateSubmitReady();
+
+      readIndexedHistory().then(function (indexedList) {
+        if (!indexedList.length) return;
+        var merged = readHistory(indexedList);
+        writeHistory(merged);
+        renderHistory();
+      });
+
+      window.addEventListener('pageshow', function () {
+        renderHistory();
+      });
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
