@@ -296,7 +296,7 @@
       <div class="field">
         <label for="email">账号邮箱</label>
         <input id="email" type="text" autocomplete="off">
-        <div class="field-error" id="emailError" hidden>邮箱必须包含@符号</div>
+        <div class="field-error" id="emailError" hidden>邮箱格式不正确</div>
       </div>
 
       <button type="submit" class="submit-btn" id="submitBtn" disabled>
@@ -451,7 +451,7 @@
                 if (emailValue.indexOf('@') === -1) {
                   emailCheckState = 'invalid';
                   emailInput.classList.add('invalid');
-                  emailError.textContent = '邮箱必须包含@符号';
+                  emailError.textContent = '邮箱格式不正确';
                   emailError.hidden = false;
                 } else {
                   emailCheckState = 'valid';
@@ -585,7 +585,7 @@
         } else if (email.indexOf('@') === -1) {
           emailCheckState = 'invalid';
           emailInput.classList.add('invalid');
-          emailError.textContent = '邮箱必须包含@符号';
+          emailError.textContent = '邮箱格式不正确';
           emailError.hidden = false;
           valid = false;
         } else {
