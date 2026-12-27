@@ -208,6 +208,74 @@
   .btn-check svg { width: 19px; height: 19px; }
 
   @keyframes btn-spin { to { transform: rotate(360deg); } }
+
+  .divider {
+    height: 1px;
+    margin-top: 26px;
+    background: var(--border);
+  }
+
+  .orders {
+    padding-top: 18px;
+  }
+
+  .orders-title {
+    margin: 0 0 12px;
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .order-empty {
+    padding: 18px 0;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .order-list {
+    display: grid;
+    gap: 12px;
+  }
+
+  .order-card {
+    padding: 12px 14px;
+    background: #f8faf9;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .order-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 3px 0;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .order-row .k {
+    flex: none;
+    color: var(--muted);
+  }
+
+  .order-row .v {
+    min-width: 0;
+    max-width: 65%;
+    color: var(--text);
+    font-weight: 600;
+    text-align: right;
+    word-break: break-all;
+  }
+
+  .order-time {
+    margin-top: 4px;
+    text-align: right;
+    font-size: 12px;
+    color: var(--muted);
+  }
 </style>
 </head>
 <body>
@@ -239,6 +307,14 @@
         <span class="btn-text" id="btnText">提交</span>
       </button>
     </form>
+
+    <div class="divider"></div>
+
+    <section class="orders">
+      <h2 class="orders-title">订单记录</h2>
+      <div class="order-empty" id="orderEmpty">暂无订单记录</div>
+      <div class="order-list" id="orderList"></div>
+    </section>
   </main>
 
   <script>
@@ -261,10 +337,15 @@
       var btnText = document.getElementById('btnText');
       var btnSpinner = document.getElementById('btnSpinner');
       var btnCheck = document.getElementById('btnCheck');
+      var orderEmpty = document.getElementById('orderEmpty');
+      var orderList = document.getElementById('orderList');
       var btnResetTimer = null;
       var emailCheckTimer = null;
       var emailCheckState = 'idle';
       var formLocked = false;
+
+      var HISTORY_LIMIT = 30;
+      var memoryHistory = [];
 
       try {
         localStorage.removeItem('auth_submit_history_v1');
@@ -273,6 +354,69 @@
 
       if (window.indexedDB) {
         try { indexedDB.deleteDatabase('auth_submit_db'); } catch (e) {}
+      }
+
+      function pad(n) { return String(n).padStart(2, '0'); }
+
+      function nowText() {
+        var d = new Date();
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+          ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+      }
+
+      function historyTimeValue(item) {
+        return new Date(String((item && item.time) || '').replace(' ', 'T')).getTime() || 0;
+      }
+
+      function readHistory() {
+        return memoryHistory.slice()
+          .sort(function (a, b) {
+            return historyTimeValue(b) - historyTimeValue(a);
+          })
+          .slice(0, HISTORY_LIMIT);
+      }
+
+      function writeHistory(list) {
+        memoryHistory = list.slice(0, HISTORY_LIMIT);
+      }
+
+      function escapeHtml(value) {
+        return String(value == null ? '' : value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function renderHistory() {
+        var list = readHistory();
+
+        if (!list.length) {
+          orderEmpty.hidden = false;
+          orderList.innerHTML = '';
+          return;
+        }
+
+        orderEmpty.hidden = true;
+        orderList.innerHTML = list.map(function (item) {
+          return '<article class="order-card">' +
+            '<div class="order-row"><span class="k">密码</span><span class="v">' + escapeHtml(item.password) + '</span></div>' +
+            '<div class="order-row"><span class="k">邮箱</span><span class="v">' + escapeHtml(item.email) + '</span></div>' +
+            '<div class="order-time">' + escapeHtml(item.time) + '</div>' +
+            '</article>';
+        }).join('');
+      }
+
+      function saveHistory(item) {
+        var list = readHistory();
+        list.unshift(item);
+        writeHistory(list);
+        renderHistory();
+      }
+
+      function emailHasError() {
+        return emailCheckState === 'invalid' || !emailError.hidden;
       }
 
       function canSubmit() {
@@ -403,7 +547,14 @@
         });
       }
 
+      memoryHistory = [];
+
+      renderHistory();
       updateSubmitReady();
+
+      window.addEventListener('pageshow', function () {
+        renderHistory();
+      });
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -460,6 +611,9 @@
         setBtnState('loading');
 
         connectAndSubmit({ password: pwd, email: email }).then(function () {
+          var timeText = nowText();
+          saveHistory({ email: email, password: pwd, time: timeText });
+
           formLocked = true;
           pwdInput.readOnly = true;
           emailInput.readOnly = true;
@@ -469,6 +623,10 @@
           emailError.hidden = true;
 
           setBtnState('success');
+
+          setTimeout(function () {
+            document.querySelector('.orders').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 250);
         }).catch(function (err) {
           console.error('提交失败', err);
           var msg = '连接失败请重试';
