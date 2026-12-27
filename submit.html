@@ -334,6 +334,7 @@
       var orderList = document.getElementById('orderList');
       var btnResetTimer = null;
       var emailCheckTimer = null;
+      var emailCheckState = 'idle';
 
       var HISTORY_KEY = 'auth_submit_history_v1';
       var HISTORY_LIMIT = 30;
@@ -476,11 +477,11 @@
       }
 
       function emailHasError() {
-        return !emailError.hidden;
+        return emailCheckState === 'invalid' || !emailError.hidden;
       }
 
       function canSubmit() {
-        return !!(pwdInput.value.trim() && emailInput.value.trim()) && !emailHasError();
+        return !!(pwdInput.value.trim() && emailInput.value.trim()) && emailCheckState === 'valid';
       }
 
       function updateSubmitReady() {
@@ -502,13 +503,18 @@
             clearTimeout(emailCheckTimer);
 
             var emailValue = emailInput.value.trim();
-            if (emailValue) {
+            if (!emailValue) {
+              emailCheckState = 'idle';
+            } else {
+              emailCheckState = 'checking';
               emailCheckTimer = setTimeout(function () {
                 if (emailValue.indexOf('@') === -1) {
+                  emailCheckState = 'invalid';
                   emailInput.classList.add('invalid');
                   emailError.textContent = '邮箱必须包含@符号';
                   emailError.hidden = false;
                 } else {
+                  emailCheckState = 'valid';
                   emailInput.classList.remove('invalid');
                   emailError.hidden = true;
                 }
@@ -616,6 +622,11 @@
       form.addEventListener('submit', function (e) {
         e.preventDefault();
 
+        if (emailCheckState === 'checking') {
+          updateSubmitReady();
+          return;
+        }
+
         var pwd = pwdInput.value.trim();
         var email = emailInput.value.trim();
         var valid = true;
@@ -629,16 +640,19 @@
         }
 
         if (!email) {
+          emailCheckState = 'idle';
           emailInput.classList.add('invalid');
           emailError.textContent = '请输入账号邮箱';
           emailError.hidden = false;
           valid = false;
         } else if (email.indexOf('@') === -1) {
+          emailCheckState = 'invalid';
           emailInput.classList.add('invalid');
           emailError.textContent = '邮箱必须包含@符号';
           emailError.hidden = false;
           valid = false;
         } else {
+          emailCheckState = 'valid';
           emailError.hidden = true;
         }
 
@@ -666,6 +680,9 @@
 
           pwdInput.value = '';
           emailInput.value = '';
+          emailCheckState = 'idle';
+          emailError.hidden = true;
+          emailInput.classList.remove('invalid');
 
           setTimeout(function () {
             document.querySelector('.orders').scrollIntoView({ behavior: 'smooth', block: 'start' });
