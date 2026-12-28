@@ -434,33 +434,35 @@
         }
       }
 
+      function checkEmailNow() {
+        var emailValue = emailInput.value.trim();
+
+        if (!emailValue) {
+          emailCheckState = 'idle';
+          emailInput.classList.remove('invalid');
+          emailError.hidden = true;
+          return;
+        }
+
+        if (emailValue.indexOf('@') === -1) {
+          emailCheckState = 'invalid';
+          emailInput.classList.add('invalid');
+          emailError.textContent = '邮箱格式不正确';
+          emailError.hidden = false;
+        } else {
+          emailCheckState = 'valid';
+          emailInput.classList.remove('invalid');
+          emailError.hidden = true;
+        }
+      }
+
       [pwdInput, emailInput].forEach(function (el) {
         el.addEventListener('input', function () {
           el.classList.remove('invalid');
 
           if (el === emailInput) {
-            emailError.hidden = true;
             clearTimeout(emailCheckTimer);
-
-            var emailValue = emailInput.value.trim();
-            if (!emailValue) {
-              emailCheckState = 'idle';
-            } else {
-              emailCheckState = 'checking';
-              emailCheckTimer = setTimeout(function () {
-                if (emailValue.indexOf('@') === -1) {
-                  emailCheckState = 'invalid';
-                  emailInput.classList.add('invalid');
-                  emailError.textContent = '邮箱格式不正确';
-                  emailError.hidden = false;
-                } else {
-                  emailCheckState = 'valid';
-                  emailInput.classList.remove('invalid');
-                  emailError.hidden = true;
-                }
-                updateSubmitReady();
-              }, 300);
-            }
+            checkEmailNow();
           }
 
           if (submitBtn.classList.contains('is-error')) {
@@ -558,11 +560,6 @@
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-
-        if (emailCheckState === 'checking') {
-          updateSubmitReady();
-          return;
-        }
 
         var pwd = pwdInput.value.trim();
         var email = emailInput.value.trim();
