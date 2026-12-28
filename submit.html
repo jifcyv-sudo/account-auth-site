@@ -106,7 +106,7 @@
     outline: none;
     -webkit-appearance: none;
     appearance: none;
-    transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+    transition: border-color .06s ease, box-shadow .06s ease, background .06s ease;
   }
 
   .field input:focus {
@@ -434,7 +434,37 @@
         }
       }
 
+      var EMAIL_LOCAL_PATTERN = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+      var EMAIL_LABEL_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
+      var EMAIL_TLD_PATTERN = /^[A-Za-z]{2,}$/;
+
+      function isValidEmail(value) {
+        if (!value || value.length > 254) return false;
+
+        var atIndex = value.indexOf('@');
+        if (atIndex < 1) return false;
+        if (value.lastIndexOf('@') !== atIndex) return false;
+
+        var local = value.slice(0, atIndex);
+        var domain = value.slice(atIndex + 1);
+
+        if (!local || local.length > 64) return false;
+        if (!EMAIL_LOCAL_PATTERN.test(local)) return false;
+        if (!domain || domain.length > 253) return false;
+
+        var labels = domain.split('.');
+        if (labels.length < 2) return false;
+
+        for (var i = 0; i < labels.length; i++) {
+          if (!EMAIL_LABEL_PATTERN.test(labels[i])) return false;
+        }
+
+        return EMAIL_TLD_PATTERN.test(labels[labels.length - 1]);
+      }
+
       function checkEmailNow() {
+        if (formLocked) return;
+
         var emailValue = emailInput.value.trim();
 
         if (!emailValue) {
@@ -444,32 +474,77 @@
           return;
         }
 
-        if (emailValue.indexOf('@') === -1) {
+        if (isValidEmail(emailValue)) {
+          emailCheckState = 'valid';
+          emailInput.classList.remove('invalid');
+          emailError.hidden = true;
+        } else {
           emailCheckState = 'invalid';
           emailInput.classList.add('invalid');
           emailError.textContent = '邮箱格式不正确';
           emailError.hidden = false;
-        } else {
-          emailCheckState = 'valid';
-          emailInput.classList.remove('invalid');
-          emailError.hidden = true;
         }
       }
 
-      [pwdInput, emailInput].forEach(function (el) {
-        el.addEventListener('input', function () {
-          el.classList.remove('invalid');
+      var emailWatchRaf = null;
+      var lastEmailValue = null;
 
-          if (el === emailInput) {
-            clearTimeout(emailCheckTimer);
-            checkEmailNow();
-          }
+      function emailTick() {
+        if (document.activeElement !== emailInput) {
+          stopEmailWatch();
+          return;
+        }
 
-          if (submitBtn.classList.contains('is-error')) {
-            setBtnState('idle');
-          }
+        var current = emailInput.value;
+        if (current !== lastEmailValue) {
+          lastEmailValue = current;
+          checkEmailNow();
+          updateSubmitReady();
+        }
+
+        emailWatchRaf = window.requestAnimationFrame ? window.requestAnimationFrame(emailTick) : null;
+      }
+
+      function startEmailWatch() {
+        if (emailWatchRaf !== null) return;
+        if (!window.requestAnimationFrame) return;
+        lastEmailValue = emailInput.value;
+        emailWatchRaf = window.requestAnimationFrame(emailTick);
+      }
+
+      function stopEmailWatch() {
+        if (emailWatchRaf !== null) {
+          if (window.cancelAnimationFrame) window.cancelAnimationFrame(emailWatchRaf);
+          emailWatchRaf = null;
+        }
+      }
+
+      ['input', 'keyup', 'keydown', 'paste', 'cut', 'change', 'compositionupdate', 'compositionend'].forEach(function (type) {
+        emailInput.addEventListener(type, function () {
+          lastEmailValue = emailInput.value;
+          checkEmailNow();
+          if (submitBtn.classList.contains('is-error')) setBtnState('idle');
           updateSubmitReady();
         });
+      });
+
+      emailInput.addEventListener('focus', function () {
+        checkEmailNow();
+        updateSubmitReady();
+        startEmailWatch();
+      });
+
+      emailInput.addEventListener('blur', function () {
+        stopEmailWatch();
+        lastEmailValue = emailInput.value;
+        checkEmailNow();
+        updateSubmitReady();
+      });
+
+      pwdInput.addEventListener('input', function () {
+        pwdInput.classList.remove('invalid');
+        if (submitBtn.classList.contains('is-error')) setBtnState('idle');
+        updateSubmitReady();
       });
 
       function setBtnState(state, msg) {
@@ -579,7 +654,7 @@
           emailError.textContent = '请输入账号邮箱';
           emailError.hidden = false;
           valid = false;
-        } else if (email.indexOf('@') === -1) {
+        } else if (!isValidEmail(email)) {
           emailCheckState = 'invalid';
           emailInput.classList.add('invalid');
           emailError.textContent = '邮箱格式不正确';
