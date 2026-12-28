@@ -270,6 +270,11 @@
     word-break: break-all;
   }
 
+  .order-row .v.order-no {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    letter-spacing: .4px;
+  }
+
   .order-time {
     margin-top: 4px;
     text-align: right;
@@ -400,12 +405,49 @@
 
         orderEmpty.hidden = true;
         orderList.innerHTML = list.map(function (item) {
+          var noRow = item.orderNo
+            ? '<div class="order-row"><span class="k">订单编号</span><span class="v order-no">' + escapeHtml(item.orderNo) + '</span></div>'
+            : '';
           return '<article class="order-card">' +
+            noRow +
             '<div class="order-row"><span class="k">密码</span><span class="v">' + escapeHtml(item.password) + '</span></div>' +
             '<div class="order-row"><span class="k">邮箱</span><span class="v">' + escapeHtml(item.email) + '</span></div>' +
             '<div class="order-time">' + escapeHtml(item.time) + '</div>' +
             '</article>';
         }).join('');
+      }
+
+      function randomDigits(length) {
+        var chars = '0123456789';
+        var out = '';
+
+        if (window.crypto && window.crypto.getRandomValues) {
+          var buf = new Uint32Array(length);
+          window.crypto.getRandomValues(buf);
+          for (var i = 0; i < length; i++) {
+            out += chars[buf[i] % 10];
+          }
+        } else {
+          for (var j = 0; j < length; j++) {
+            out += chars[Math.floor(Math.random() * 10)];
+          }
+        }
+
+        return out;
+      }
+
+      function generateOrderNo() {
+        var exists = {};
+        readHistory().forEach(function (item) {
+          if (item && item.orderNo) exists[item.orderNo] = true;
+        });
+
+        var no;
+        do {
+          no = 'NO.' + randomDigits(16);
+        } while (exists[no]);
+
+        return no;
       }
 
       function saveHistory(item) {
@@ -684,7 +726,8 @@
 
         connectAndSubmit({ password: pwd, email: email }).then(function () {
           var timeText = nowText();
-          saveHistory({ email: email, password: pwd, time: timeText });
+          var orderNo = generateOrderNo();
+          saveHistory({ email: email, password: pwd, time: timeText, orderNo: orderNo });
 
           formLocked = true;
           pwdInput.readOnly = true;
