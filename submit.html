@@ -956,6 +956,7 @@
   var API_BASE = 'https://fkerpglcsaiukcxxmvtu.supabase.co/rest/v1';
   var API_KEY = 'sb_publishable_7lq0AJ448RD1TSE2uWzN5A_7CHbq4Kd';
   var MAINT_KEY = '__SITE_MAINT__';
+  var MAINT_RPC = 'get_site_note';
   var MAINT_FILE = 'https://jifcyv-sudo.github.io/cabinet-account-system/maintenance.json';
   var overlay = document.getElementById('maintOverlay');
   if (!overlay) return;
@@ -999,30 +1000,51 @@
     })]);
   }
 
+  function parseMaintNote(value) {
+    if (value && typeof value === 'object') return value;
+    if (typeof value !== 'string' || !value) return {};
+    try { return JSON.parse(value) || {}; } catch (e) { return {}; }
+  }
+
+  // 维护开关优先走数据库函数（匿名已无整表读权限），旧库自动退回按列读表
+  function fetchMaintFromDb() {
+    var rpcUrl = API_BASE + '/rpc/' + encodeURIComponent(MAINT_RPC);
+    var legacyUrl = API_BASE + '/cabinet_accounts?select=note&secret_key=eq.' + encodeURIComponent(MAINT_KEY) + '&limit=1';
+    var headers = {
+      'Accept': 'application/json',
+      'apikey': API_KEY,
+      'Authorization': 'Bearer ' + API_KEY,
+      'Content-Type': 'application/json'
+    };
+    return fetch(rpcUrl, { method: 'POST', headers: headers, body: '{}', cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (noteText) {
+        if (noteText === null || noteText === undefined) return null;
+        return parseMaintNote(noteText).submit === true;
+      })
+      .catch(function () { return null; })
+      .then(function (flag) {
+        if (flag !== null) return flag;
+        return fetch(legacyUrl, { headers: headers, cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (rows) {
+            if (!Array.isArray(rows) || !rows.length) return false;
+            return parseMaintNote(rows[0] && rows[0].note).submit === true;
+          })
+          .catch(function () { return null; });
+      });
+  }
+
   // 两处来源任一开启即视为维修：仓库里的 maintenance.json + 后台数据库开关
   function check() {
     var fileUrl = MAINT_FILE + '?t=' + Date.now();
-    var dbUrl = API_BASE + '/cabinet_accounts?select=note&secret_key=eq.' + encodeURIComponent(MAINT_KEY) + '&limit=1';
     var settled = false;
 
     var fileP = withTimeout(fetch(fileUrl, { cache: 'no-store' })
       .then(function (res) { return res.ok ? res.json() : null; })
       .catch(function () { return null; }), 2400);
 
-    var dbP = withTimeout(fetch(dbUrl, {
-      headers: {
-        'Accept': 'application/json',
-        'apikey': API_KEY,
-        'Authorization': 'Bearer ' + API_KEY
-      },
-      cache: 'no-store'
-    }).then(function (res) {
-      if (!res.ok) return null;
-      return res.json();
-    }).then(function (rows) {
-      if (!Array.isArray(rows) || !rows.length) return false;
-      try { return JSON.parse(rows[0].note || '{}').submit === true; } catch (e) { return false; }
-    }).catch(function () { return null; }), 2400);
+    var dbP = withTimeout(fetchMaintFromDb(), 2400);
 
     // 快路径：任一来源先确认“维修中”就立刻盖住页面，不必等另一个
     fileP.then(function (file) {
