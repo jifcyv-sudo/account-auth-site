@@ -973,16 +973,25 @@
     pollTimer = setInterval(check, ms);
   }
 
+  var MAINT_TIMEOUT = '__TIMEOUT__';
+
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise(function (resolve) {
+      setTimeout(function () { resolve(MAINT_TIMEOUT); }, ms);
+    })]);
+  }
+
   // 两处来源任一开启即视为维修：仓库里的 maintenance.json + 后台数据库开关
   function check() {
     var fileUrl = MAINT_FILE + '?t=' + Date.now();
     var dbUrl = API_BASE + '/cabinet_accounts?select=note&secret_key=eq.' + encodeURIComponent(MAINT_KEY) + '&limit=1';
+    var settled = false;
 
-    var fromFile = fetch(fileUrl, { cache: 'no-store' })
+    var fileP = withTimeout(fetch(fileUrl, { cache: 'no-store' })
       .then(function (res) { return res.ok ? res.json() : null; })
-      .catch(function () { return null; });
+      .catch(function () { return null; }), 2400);
 
-    var fromDb = fetch(dbUrl, {
+    var dbP = withTimeout(fetch(dbUrl, {
       headers: {
         'Accept': 'application/json',
         'apikey': API_KEY,
@@ -995,11 +1004,23 @@
     }).then(function (rows) {
       if (!Array.isArray(rows) || !rows.length) return false;
       try { return JSON.parse(rows[0].note || '{}').submit === true; } catch (e) { return false; }
-    }).catch(function () { return null; });
+    }).catch(function () { return null; }), 2400);
 
-    return Promise.all([fromFile, fromDb]).then(function (res) {
-      var file = res[0];
-      var db = res[1];
+    // 快路径：任一来源先确认“维修中”就立刻盖住页面，不必等另一个
+    fileP.then(function (file) {
+      if (settled || !file || file === MAINT_TIMEOUT) return;
+      if (file.submit === true) { settled = true; setState('maint'); }
+    });
+    dbP.then(function (db) {
+      if (settled || db !== true) return;
+      settled = true;
+      setState('maint');
+    });
+
+    return Promise.all([fileP, dbP]).then(function (res) {
+      if (settled) { schedulePoll(15000); return; }
+      var file = res[0] === MAINT_TIMEOUT ? null : res[0];
+      var db = res[1] === MAINT_TIMEOUT ? null : res[1];
       if (!file && db === null) {
         // 两处都拿不到：显示网络异常并缩短重试，避免维护中露出页面
         setState('offline');
