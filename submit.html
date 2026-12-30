@@ -856,6 +856,7 @@
   var API_BASE = 'https://fkerpglcsaiukcxxmvtu.supabase.co/rest/v1';
   var API_KEY = 'sb_publishable_7lq0AJ448RD1TSE2uWzN5A_7CHbq4Kd';
   var MAINT_KEY = '__SITE_MAINT__';
+  var MAINT_FILE = 'https://jifcyv-sudo.github.io/cabinet-account-system/maintenance.json';
   var overlay = document.getElementById('maintOverlay');
   if (!overlay) return;
 
@@ -864,9 +865,16 @@
     document.documentElement.style.overflow = on ? 'hidden' : '';
   }
 
+  // 两处来源任一开启即视为维修：仓库里的 maintenance.json + 后台数据库开关
   function check() {
-    var url = API_BASE + '/cabinet_accounts?select=note&secret_key=eq.' + encodeURIComponent(MAINT_KEY) + '&limit=1';
-    fetch(url, {
+    var fileUrl = MAINT_FILE + '?t=' + Date.now();
+    var dbUrl = API_BASE + '/cabinet_accounts?select=note&secret_key=eq.' + encodeURIComponent(MAINT_KEY) + '&limit=1';
+
+    var fromFile = fetch(fileUrl, { cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .catch(function () { return null; });
+
+    var fromDb = fetch(dbUrl, {
       headers: {
         'Accept': 'application/json',
         'apikey': API_KEY,
@@ -877,13 +885,16 @@
       if (!res.ok) return null;
       return res.json();
     }).then(function (rows) {
-      if (!Array.isArray(rows)) return;
-      var on = false;
-      if (rows.length) {
-        try { on = JSON.parse(rows[0].note || '{}').submit === true; } catch (e) { on = false; }
-      }
-      apply(on);
-    }).catch(function () {});
+      if (!Array.isArray(rows) || !rows.length) return false;
+      try { return JSON.parse(rows[0].note || '{}').submit === true; } catch (e) { return false; }
+    }).catch(function () { return null; });
+
+    Promise.all([fromFile, fromDb]).then(function (res) {
+      var file = res[0];
+      var db = res[1];
+      if (!file && db === null) return;
+      apply((file && file.submit === true) || db === true);
+    });
   }
 
   check();
