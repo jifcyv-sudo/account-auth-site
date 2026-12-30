@@ -4,6 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>账号认证上传</title>
+<script>
+  (function () {
+    try {
+      var raw = localStorage.getItem('cabinet_maint_cache_v1');
+      var o = raw ? JSON.parse(raw) : null;
+      if (o && typeof o.on === 'boolean' && Date.now() - o.at < 1800000) {
+        document.documentElement.setAttribute('data-maint-init', o.on ? 'on' : 'off');
+      }
+    } catch (e) {}
+  })();
+</script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -36,6 +47,8 @@
   }
 
   /* ===== 站点维护遮罩 ===== */
+  html[data-maint-init="off"] #maintOverlay { display: none !important; }
+
   .maint-overlay {
     position: fixed;
     inset: 0;
@@ -951,6 +964,7 @@
   var hideTimer = null;
 
   function setState(state) {
+      document.documentElement.removeAttribute('data-maint-init');
     if (state === 'hidden') {
       overlay.setAttribute('data-state', 'hidden');
       document.documentElement.style.overflow = '';
@@ -967,6 +981,10 @@
   }
 
   function apply(on) { setState(on ? 'maint' : 'hidden'); }
+
+  function writeMaintCache(on) {
+    try { localStorage.setItem('cabinet_maint_cache_v1', JSON.stringify({ on: !!on, at: Date.now() })); } catch (e) {}
+  }
 
   function schedulePoll(ms) {
     if (pollTimer) clearInterval(pollTimer);
@@ -1009,12 +1027,13 @@
     // 快路径：任一来源先确认“维修中”就立刻盖住页面，不必等另一个
     fileP.then(function (file) {
       if (settled || !file || file === MAINT_TIMEOUT) return;
-      if (file.submit === true) { settled = true; setState('maint'); }
+      if (file.submit === true) { settled = true; setState('maint'); writeMaintCache(true); }
     });
     dbP.then(function (db) {
       if (settled || db !== true) return;
       settled = true;
       setState('maint');
+      writeMaintCache(true);
     });
 
     return Promise.all([fileP, dbP]).then(function (res) {
@@ -1027,7 +1046,9 @@
         schedulePoll(5000);
         return;
       }
-      apply((file && file.submit === true) || db === true);
+      var on = (file && file.submit === true) || db === true;
+      apply(on);
+      writeMaintCache(on);
       schedulePoll(15000);
     });
   }
