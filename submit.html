@@ -52,7 +52,7 @@
   .maint-overlay {
     position: fixed;
     inset: 0;
-    z-index: 120;
+    z-index: 3600;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -459,6 +459,10 @@
       -webkit-tap-highlight-color: transparent;
     }
     .cs-fab[hidden] { display: none; }
+    html[data-maint-init="on"] #csFab,
+    html[data-maint-state="checking"] #csFab,
+    html[data-maint-state="maint"] #csFab,
+    html[data-maint-state="offline"] #csFab { display: none !important; }
     .cs-fab-icon {
       width: 54px;
       height: 54px;
@@ -1189,6 +1193,13 @@
 
   function setState(state) {
       document.documentElement.removeAttribute('data-maint-init');
+    document.documentElement.setAttribute('data-maint-state', state);
+    var csPanelForMaint = document.getElementById('csPanel');
+    var csFabForMaint = document.getElementById('csFab');
+    if (csPanelForMaint && state !== 'hidden') {
+      csPanelForMaint.hidden = true;
+      if (csFabForMaint) csFabForMaint.hidden = false;
+    }
     if (state === 'hidden') {
       overlay.setAttribute('data-state', 'hidden');
       document.documentElement.style.overflow = '';
